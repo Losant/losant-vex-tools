@@ -36,7 +36,8 @@ const stubFetch = ({ nodeVersion, pnpmVersion, nodeOk = true, pnpmOk = true }) =
 // which commands fail, without a single real process ever getting spawned.
 const matchKey = (cmd, args) => {
   if (cmd === 'git') { return `git ${args[0]}`; }
-  if (cmd === 'npm') { return args.includes('n') ? 'npm install -g n' : 'npm install -g pnpm'; }
+  if (cmd === 'npm') { return 'npm install -g n'; }
+  if (cmd === 'npx') { return 'npx get-pnpm'; }
   if (cmd === 'n') { return 'n <version>'; }
   if (cmd === 'pnpm') { return args[0] === 'install' ? 'pnpm install' : 'pnpm -r up'; }
   return `${cmd} ${args[0] ?? ''}`;
@@ -138,7 +139,7 @@ describe('run', () => {
 
     calls.some((c) => c.key === 'npm install -g n').should.be.true();
     calls.some((c) => c.key === 'n <version>' && c.args[0] === '24.3.0').should.be.true();
-    calls.some((c) => c.key === 'npm install -g pnpm' && c.args[2] === 'pnpm@10.0.0').should.be.true();
+    calls.some((c) => c.key === 'npx get-pnpm' && c.args[1] === '10.0.0').should.be.true();
     calls.some((c) => c.key === 'pnpm install').should.be.true();
     calls.some((c) => c.key === 'git add').should.be.true();
     // `-z` NUL-terminates entries so a path git would otherwise C-quote (special/non-ASCII
@@ -175,7 +176,7 @@ describe('run', () => {
     result.outputs.new_node_version.should.equal('24.3.0');
     // Without a pin there is nothing to "reinstall", but the new prefix still needs a
     // working pnpm on PATH for the install below to run at all.
-    calls.some((c) => c.key === 'npm install -g pnpm' && c.args[2] === 'pnpm@10.5.0').should.be.true();
+    calls.some((c) => c.key === 'npx get-pnpm' && c.args[1] === '10.5.0').should.be.true();
   });
 
   it('stages a pre-existing dirty tree as the first checkpoint, so a later rollback restores onto it', async () => {
@@ -241,7 +242,7 @@ describe('run', () => {
     readFileSync(join(repoRoot, '.node-version'), 'utf8').should.equal('24.3.0\n');
 
     // No point reinstalling pnpm or touching dependencies once Node itself never installed.
-    calls.some((c) => c.key === 'npm install -g pnpm').should.be.false();
+    calls.some((c) => c.key === 'npx get-pnpm').should.be.false();
     calls.some((c) => c.key === 'pnpm install').should.be.false();
     calls.some((c) => c.key === 'git checkout').should.be.true();
   });
@@ -291,7 +292,7 @@ describe('run', () => {
     dockerfile.should.containEql('PNPM_VERSION=10.5.0');
 
     calls.some((c) => c.key === 'npm install -g n').should.be.false();
-    calls.some((c) => c.key === 'npm install -g pnpm' && c.args[2] === 'pnpm@10.5.0').should.be.true();
+    calls.some((c) => c.key === 'npx get-pnpm' && c.args[1] === '10.5.0').should.be.true();
   });
 
   it('rolls back and reverts the global pnpm version when the pnpm install fails, then still runs the dependency upgrade', async () => {
@@ -309,8 +310,8 @@ describe('run', () => {
 
     calls.some((c) => c.key === 'git checkout').should.be.true();
     // Reverts to the current version, then still attempts the final dependency upgrade.
-    const pnpmInstalls = calls.filter((c) => c.key === 'npm install -g pnpm');
-    pnpmInstalls.map((c) => c.args[2]).should.deepEqual(['pnpm@10.5.0', 'pnpm@10.0.0']);
+    const pnpmInstalls = calls.filter((c) => c.key === 'npx get-pnpm');
+    pnpmInstalls.map((c) => c.args[1]).should.deepEqual(['10.5.0', '10.0.0']);
     calls.some((c) => c.key === 'pnpm -r up').should.be.true();
   });
 
