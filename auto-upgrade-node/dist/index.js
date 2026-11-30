@@ -392,7 +392,21 @@ const isDirty = (repoRoot) => {
   return { ok: res.success, dirty: res.output.trim().length > 0 };
 };
 
-const baseEnv = () => ({ ...process.env, COREPACK_ENABLE_STRICT: '0' });
+// `get-pnpm` (see installPnpm below) installs a standalone pnpm binary here instead of into
+// npm's global bin dir, so every env built from baseEnv needs it on PATH up front — the
+// directory doesn't need to exist yet, only by the time something actually resolves `pnpm`.
+const PNPM_HOME = (0,external_path_namespaceObject.join)(process.env.RUNNER_TEMP || (0,external_os_namespaceObject.tmpdir)(), 'pnpm-home');
+
+const baseEnv = () => ({
+  ...process.env,
+  COREPACK_ENABLE_STRICT: '0',
+  PNPM_HOME,
+  // get-pnpm defaults to editing shell rc files / the Windows registry to put PNPM_HOME on
+  // PATH, which is both unnecessary (we set PATH ourselves for every spawned command) and
+  // unwanted (no reason for a CI action to mutate the runner's shell config).
+  PNPM_NO_MODIFY_PATH: '1',
+  PATH: `${PNPM_HOME}:${process.env.PATH}`
+});
 
 // Installs the resolved Node version via `n` and returns a spawn env with its bin dir.
 const installNode = (version) => {
@@ -409,13 +423,20 @@ const installNode = (version) => {
     return { success: false, output: `Failed to install Node ${version} via n:\n${nInstall.output}`, env: null };
   }
 
-  return { success: true, output: '', env: { ...nEnv, PATH: `${(0,external_path_namespaceObject.join)(nPrefix, 'bin')}:${process.env.PATH}` } };
+  // Prefixed onto nEnv.PATH (which already carries PNPM_HOME from baseEnv) rather than
+  // rebuilt from process.env.PATH, so the new Node prefix wins over any system Node/npm
+  // without losing PNPM_HOME.
+  return { success: true, output: '', env: { ...nEnv, PATH: `${(0,external_path_namespaceObject.join)(nPrefix, 'bin')}:${nEnv.PATH}` } };
 };
 
+// Installs a specific pnpm version as a standalone executable via pnpm's own `get-pnpm`
+// installer — a signed binary download with no npm lifecycle scripts involved, so it isn't
+// affected by npm's allowScripts gate blocking pnpm's own install.js the way
+// `npm install -g pnpm@version` was.
 const installPnpm = (version, env) => {
   if (!version) { return { success: true, output: '' }; }
-  console.log(`Installing pnpm@${version} globally...`);
-  return io.runCmd('npm', ['install', '-g', `pnpm@${version}`], { env });
+  console.log(`Installing pnpm@${version}...`);
+  return io.runCmd('npx', ['get-pnpm', version], { env });
 };
 
 // A dir without its own pnpm-workspace.yaml is just a package.json that happens to be
@@ -560,7 +581,7 @@ const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRoot }) =
     const pnpmForNewPrefix = currentPnpmVersion || latestPnpm;
     const globalPnpm = installPnpm(pnpmForNewPrefix, env);
     if (!globalPnpm.success) {
-      notes.push(formatErrorBlock(`⚠️ \`npm install -g pnpm@${pnpmForNewPrefix}\` failed on the Node ${nodeVersion} upgrade:`, globalPnpm.output));
+      notes.push(formatErrorBlock(`⚠️ \`npx get-pnpm ${pnpmForNewPrefix}\` failed on the Node ${nodeVersion} upgrade:`, globalPnpm.output));
       notes.push('Only `.node-version` was updated — the upgrade could not be installed. Run it manually before merging.');
       return keepNodeVersionOnly(nodeVersion, pnpmVersion);
     }
@@ -585,7 +606,7 @@ const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRoot }) =
   if (pnpmVersion) {
     const pnpmInstalled = installPnpm(pnpmVersion, env);
     if (!pnpmInstalled.success) {
-      notes.push(formatErrorBlock(`⚠️ \`npm install -g pnpm@${pnpmVersion}\` failed — pnpm may not be available at the expected version.`, pnpmInstalled.output));
+      notes.push(formatErrorBlock(`⚠️ \`npx get-pnpm ${pnpmVersion}\` failed — pnpm may not be available at the expected version.`, pnpmInstalled.output));
       notes.push('⚠️ The pnpm upgrade was skipped because of the install error. Review and apply it manually if needed.');
     } else {
       console.log(`\nApplying pnpm ${pnpmVersion}...`);
