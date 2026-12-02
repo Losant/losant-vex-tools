@@ -24,7 +24,7 @@ const stubFetch = ({ nodeVersion, pnpmVersion, nodeOk = true, pnpmOk = true }) =
     if (url === NODE_DIST_URL) {
       return jsonResponse(nodeVersion ? [{ version: `v${nodeVersion}` }] : [], nodeOk);
     }
-    if (url === PNPM_REGISTRY_URL) {
+    if (url.startsWith(PNPM_REGISTRY_URL)) {
       return jsonResponse({ version: pnpmVersion }, pnpmOk);
     }
     throw new Error(`Unexpected fetch url in test: ${url}`);

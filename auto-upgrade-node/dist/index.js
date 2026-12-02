@@ -50,8 +50,11 @@ const writeOutputs = (outputs) => {
 
 let result;
 try {
+  const pnpmMajor = process.env.INPUT_PNPM_MAJOR_VERSION?.trim();
   result = await (0,_upgrade_js__WEBPACK_IMPORTED_MODULE_2__/* .run */ .eF)({
     nodeMajor: process.env.INPUT_NODE_MAJOR_VERSION?.trim(),
+    pnpmMajor,
+    pnpmReleaseChannel: pnpmMajor && process.env.INPUT_PNPM_RELEASE_CHANNEL?.trim() === 'next' ? 'next' : 'latest',
     projectDirsInput: process.env.INPUT_PROJECT_DIRS?.trim() ?? '',
     upgradeToLatest: (0,_upgrade_js__WEBPACK_IMPORTED_MODULE_2__/* .parseBoolean */ .yG)(process.env.INPUT_UPGRADE_TO_LATEST),
     repoRoot: process.env.GITHUB_WORKSPACE || process.cwd()
@@ -134,7 +137,7 @@ const resolveLatestNode = async (major, fetchImpl = fetch) => {
 
 
 
-const PNPM_REGISTRY_URL = 'https://registry.npmjs.org/pnpm/latest';
+const PNPM_REGISTRY_URL = 'https://registry.npmjs.org/pnpm/';
 
 // --- Notes formatting ---------------------------------------------------
 
@@ -197,9 +200,10 @@ const readCurrentVersions = (repoRoot) => {
   return { currentNode, currentPnpm, currentPnpmVersion: FULL_SEMVER.test(currentPnpmVersion) ? currentPnpmVersion : '' };
 };
 
-const resolveLatestPnpm = async () => {
+const resolveLatestPnpm = async (channel = 'latest', version) => {
+  const tag = version ? `${channel}-${version}` : channel;
   try {
-    const res = await fetch(PNPM_REGISTRY_URL);
+    const res = await fetch(`${PNPM_REGISTRY_URL}${tag}`);
     if (!res.ok) {
       console.warn(`Warning: npm registry returned ${res.status} for pnpm`);
       return '';
@@ -485,7 +489,9 @@ const pnpmUpgradeAll = (dirs, env, latest) => {
 
 const inDir = (repoRoot, dir) => (dir ? ` in \`${(0,external_path_namespaceObject.relative)(repoRoot, dir) || '.'}\`` : '');
 
-const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRoot }) => {
+const run = async ({
+  nodeMajor, projectDirsInput, upgradeToLatest, repoRoot, pnpmReleaseChannel, pnpmMajor
+}) => {
   const outputs = {
     current_node: '', current_pnpm: '', new_node_version: '', new_pnpm: '', notes: '', has_changes: 'false'
   };
@@ -561,7 +567,7 @@ const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRoot }) =
   } catch (err) {
     return { outputs, exitCode: 1, error: err.message };
   }
-  const latestPnpm = await resolveLatestPnpm();
+  const latestPnpm = await resolveLatestPnpm(pnpmReleaseChannel, pnpmMajor);
   const { nodeVersion, pnpmVersion } = pickVersions({ currentNode, latestNode, currentPnpmVersion, latestPnpm });
 
   console.log(`Current Node: ${currentNode || '(none)'}  →  Latest Node ${nodeMajor}.x: ${latestNode}${nodeVersion ? ' (will upgrade)' : ' (already current)'}`);

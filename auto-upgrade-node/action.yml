@@ -8,6 +8,16 @@ inputs:
   node_major_version:
     description: Node.js major version to check for upgrades (e.g. "24")
     required: true
+  pnpm_major_version:
+    description: Pnpm major version to check for upgrades (e.g. "12")
+    required: false
+    default: ''
+  pnpm_release_channel:
+    description: >
+      Pnpm release channel either latest (default) or next if pnpm_major_version is also given. Anything
+      other than `latest` or `next` will fall back to `latest`.
+    required: false
+    default: 'latest'
   project_dirs:
     description: >
       Comma-separated, repo-relative directories, each treated as its own pnpm project

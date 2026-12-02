@@ -26,8 +26,11 @@ const writeOutputs = (outputs) => {
 
 let result;
 try {
+  const pnpmMajor = process.env.INPUT_PNPM_MAJOR_VERSION?.trim();
   result = await run({
     nodeMajor: process.env.INPUT_NODE_MAJOR_VERSION?.trim(),
+    pnpmMajor,
+    pnpmReleaseChannel: pnpmMajor && process.env.INPUT_PNPM_RELEASE_CHANNEL?.trim() === 'next' ? 'next' : 'latest',
     projectDirsInput: process.env.INPUT_PROJECT_DIRS?.trim() ?? '',
     upgradeToLatest: parseBoolean(process.env.INPUT_UPGRADE_TO_LATEST),
     repoRoot: process.env.GITHUB_WORKSPACE || process.cwd()
