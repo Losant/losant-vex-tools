@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { spawnSync } from 'child_process';
 import { resolveLatestNode } from './resolve-node-version.js';
 
-export const PNPM_REGISTRY_URL = 'https://registry.npmjs.org/pnpm/latest';
+export const PNPM_REGISTRY_URL = 'https://registry.npmjs.org/pnpm/';
 
 // --- Notes formatting ---------------------------------------------------
 
@@ -67,9 +67,10 @@ export const readCurrentVersions = (repoRoot) => {
   return { currentNode, currentPnpm, currentPnpmVersion: FULL_SEMVER.test(currentPnpmVersion) ? currentPnpmVersion : '' };
 };
 
-export const resolveLatestPnpm = async () => {
+export const resolveLatestPnpm = async (channel = 'latest', version) => {
+  const tag = version ? `${channel}-${version}` : channel;
   try {
-    const res = await fetch(PNPM_REGISTRY_URL);
+    const res = await fetch(`${PNPM_REGISTRY_URL}${tag}`);
     if (!res.ok) {
       console.warn(`Warning: npm registry returned ${res.status} for pnpm`);
       return '';
@@ -355,7 +356,9 @@ export const pnpmUpgradeAll = (dirs, env, latest) => {
 
 const inDir = (repoRoot, dir) => (dir ? ` in \`${relative(repoRoot, dir) || '.'}\`` : '');
 
-export const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRoot }) => {
+export const run = async ({
+  nodeMajor, projectDirsInput, upgradeToLatest, repoRoot, pnpmReleaseChannel, pnpmMajor
+}) => {
   const outputs = {
     current_node: '', current_pnpm: '', new_node_version: '', new_pnpm: '', notes: '', has_changes: 'false'
   };
@@ -431,7 +434,7 @@ export const run = async ({ nodeMajor, projectDirsInput, upgradeToLatest, repoRo
   } catch (err) {
     return { outputs, exitCode: 1, error: err.message };
   }
-  const latestPnpm = await resolveLatestPnpm();
+  const latestPnpm = await resolveLatestPnpm(pnpmReleaseChannel, pnpmMajor);
   const { nodeVersion, pnpmVersion } = pickVersions({ currentNode, latestNode, currentPnpmVersion, latestPnpm });
 
   console.log(`Current Node: ${currentNode || '(none)'}  →  Latest Node ${nodeMajor}.x: ${latestNode}${nodeVersion ? ' (will upgrade)' : ' (already current)'}`);

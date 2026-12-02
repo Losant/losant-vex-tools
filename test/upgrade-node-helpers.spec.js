@@ -2,7 +2,8 @@ import 'should';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { replaceInFile, pickVersions, readCurrentVersions } from '../auto-upgrade-node/upgrade.js';
+import { stub, restore } from 'sinon';
+import { replaceInFile, pickVersions, readCurrentVersions, resolveLatestPnpm, PNPM_REGISTRY_URL } from '../auto-upgrade-node/upgrade.js';
 
 describe('replaceInFile', () => {
   let dir;
@@ -85,6 +86,30 @@ describe('pickVersions', () => {
       currentNode: '', latestNode: '', currentPnpmVersion: '10.9.0', latestPnpm: '10.5.0'
     });
     pnpmVersion.should.equal('');
+  });
+});
+
+describe('resolveLatestPnpm', () => {
+  afterEach(() => restore());
+
+  it('requests the plain channel dist-tag when no major version is given', async () => {
+    const fetchStub = stub(globalThis, 'fetch').resolves({ ok: true, status: 200, json: async () => ({ version: '10.5.0' }) });
+
+    const result = await resolveLatestPnpm('latest');
+
+    result.should.equal('10.5.0');
+    fetchStub.calledWith(`${PNPM_REGISTRY_URL}latest`).should.be.true();
+  });
+
+  it('requests the next-<major> dist-tag when channel is next and a major version is given', async () => {
+    const fetchStub = stub(globalThis, 'fetch').resolves({ ok: true, status: 200, json: async () => ({ version: '12.0.0-next.3' }) });
+
+    const result = await resolveLatestPnpm('next', '12');
+
+    result.should.equal('12.0.0-next.3');
+    // npm's pnpm package has no bare `next` tag, only per-major ones like `next-12` — a
+    // request for plain `next` 404s, which is why the major version must be folded in here.
+    fetchStub.calledWith(`${PNPM_REGISTRY_URL}next-12`).should.be.true();
   });
 });
 
